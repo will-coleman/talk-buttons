@@ -64,16 +64,18 @@
 <footer>
   <label>Voice <select id="voice"></select></label>
   <label>Speed <input id="rate" type="range" min="0.6" max="1.5" step="0.1" value="1"></label>
+  <button id="patois" style="border:none;border-radius:10px;padding:8px 12px;background:#15803d;color:#fff;font-size:15px"></button>
   <button id="edit" class="ghost" style="border:none;border-radius:10px;padding:8px 12px;background:var(--card);color:var(--text);font-size:15px">Edit my buttons</button>
 </footer>
 
 <script>
+// [English, Patois] — Patois mode shows and says the second one
 const SECTIONS = [
-  ["Quick", "c1", ["Maybe", "I don't know", "Thank you", "Please", "Wait", "Hold on a sec", "Sorry", "OK", "Hello!", "See you later", "Hang on, I'm typing"]],
-  ["Reactions", "c2", ["Ha ha ha!", "No way!", "Are you serious?", "That's mad", "Shut up!", "Bruh", "Let's go!", "W", "L", "Calm down", "Oh my days", "Wagwan"]],
-  ["Needs", "c3", ["I'm hungry", "I'm thirsty", "I need the toilet", "I'm tired", "I'm cold", "I'm hot", "I need help", "Can we go?", "I'm good, thanks"]],
-  ["Chat", "c4", ["How are you?", "What's up?", "What are we doing?", "Where are we going?", "What time is it?", "Can you repeat that?", "I agree", "I don't agree", "Give me a minute", "I'll text you"]],
-  ["Feelings", "c5", ["I'm happy", "I'm annoyed", "I'm bored", "That's funny", "I like that", "I don't like that", "Leave me alone", "Love you, bro"]],
+  ["Quick", "c1", [["Maybe","Maybe"],["I don't know","Mi nuh know"],["Thank you","Tanks, yuh hear"],["Please","Please nuh"],["Wait","Wait deh"],["Hold on a sec","Hol' on a likkle bit"],["Sorry","Mi sorry"],["OK","Aright"],["Hello!","Wah gwaan!"],["See you later","Lata, yeah"],["Hang on, I'm typing","Hol' on, mi a type"]]],
+  ["Reactions", "c2", [["Ha ha ha!","Ha ha ha!"],["No way!","Nuh true!"],["Are you serious?","Yuh serious?"],["That's mad","Dat mad, bredda"],["Shut up!","Hush yuh mout!"],["Bruh","Bredrin"],["Let's go!","Mek wi go!"],["W","Big W"],["L","Big L"],["Calm down","Easy nuh, man"],["Oh my days","Lawd have mercy"],["Wagwan","Wah gwaan"]]],
+  ["Needs", "c3", [["I'm hungry","Mi hungry"],["I'm thirsty","Mi tirsty"],["I need the toilet","Mi need fi use di bathroom"],["I'm tired","Mi tired, man"],["I'm cold","Mi cold"],["I'm hot","Mi hot"],["I need help","Mi need some help"],["Can we go?","Wi can go now?"],["I'm good, thanks","Mi good, man, tanks"]]],
+  ["Chat", "c4", [["How are you?","How yuh stay?"],["What's up?","Wah gwaan?"],["What are we doing?","Wah wi a do?"],["Where are we going?","Weh wi a go?"],["What time is it?","Wah time it is?"],["Can you repeat that?","Seh dat again?"],["I agree","Mi agree"],["I don't agree","Mi nuh agree"],["Give me a minute","Gimme a minute"],["I'll text you","Mi wi text yuh"]]],
+  ["Feelings", "c5", [["I'm happy","Mi happy"],["I'm annoyed","Mi vex"],["I'm bored","Mi bored"],["That's funny","Dat funny bad"],["I like that","Mi like dat"],["I don't like that","Mi nuh like dat"],["Leave me alone","Lef mi alone"],["Love you, bro","Mi love yuh, bredda"]]],
 ];
 
 const synth = window.speechSynthesis;
@@ -86,7 +88,8 @@ function loadVoices() {
   if (!voices.length) voices = synth.getVoices();
   const saved = localStorage.getItem("voice");
   voiceSel.innerHTML = voices.map((v,i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join("");
-  const idx = voices.findIndex(v => v.name === saved);
+  let idx = voices.findIndex(v => v.name === saved);
+  if (idx < 0) idx = voices.findIndex(v => /en[-_](JM|TT|BB|029)/i.test(v.lang) || /jamaic/i.test(v.name));
   if (idx >= 0) voiceSel.value = idx;
 }
 loadVoices();
@@ -112,12 +115,19 @@ function makeBtn(text, cls) {
 }
 
 const sectionsEl = $("#sections");
-for (const [title, cls, phrases] of SECTIONS) {
-  const h = document.createElement("h2"); h.textContent = title;
-  const g = document.createElement("div"); g.className = "grid";
-  phrases.forEach(p => g.appendChild(makeBtn(p, cls)));
-  sectionsEl.append(h, g);
+let patois = localStorage.getItem("patois") !== "0";
+function renderSections() {
+  sectionsEl.innerHTML = "";
+  for (const [title, cls, phrases] of SECTIONS) {
+    const h = document.createElement("h2"); h.textContent = title;
+    const g = document.createElement("div"); g.className = "grid";
+    phrases.forEach(p => g.appendChild(makeBtn(p[patois ? 1 : 0], cls)));
+    sectionsEl.append(h, g);
+  }
+  $("#patois").textContent = patois ? "🇯🇲 Patois: on" : "Patois: off";
 }
+$("#patois").onclick = () => { patois = !patois; localStorage.setItem("patois", patois ? "1" : "0"); renderSections(); };
+renderSections();
 
 // User's own saved buttons
 let mine = JSON.parse(localStorage.getItem("mine") || "[]");
