@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Talk">
+<meta name="theme-color" content="#111318">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Talk</title>
+<style>
+  :root { --bg:#111318; --card:#1d2029; --text:#f4f5f7; --muted:#8a90a0; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  body { padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px); }
+  header { display:flex; align-items:center; gap:8px; padding:12px 0 10px; position:sticky; top:0; background:var(--bg); z-index:2; }
+  #typed { flex:1; font-size:18px; padding:12px 14px; border-radius:14px; border:none;
+    background:var(--card); color:var(--text); -webkit-user-select:text; user-select:text; min-width:0; }
+  header button { font-size:16px; font-weight:600; padding:12px 14px; border-radius:14px; border:none;
+    background:#3b82f6; color:white; white-space:nowrap; }
+  header button.ghost { background:var(--card); color:var(--text); }
+  .big { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+  .big button { font-size:clamp(22px, 6vw, 40px); min-height:22vw; max-height:160px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:18px 4px 8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; }
+  .grid button, .big button { border:none; border-radius:18px; color:var(--text); background:var(--card);
+    font-weight:700; padding:14px 10px; font-size:19px; line-height:1.2; min-height:84px;
+    transition:transform .08s, filter .08s; position:relative; }
+  button:active, button.speaking { transform:scale(.96); filter:brightness(1.35); }
+  .yes { background:#15803d !important; } .no { background:#b91c1c !important; }
+  .bomb { background:linear-gradient(135deg,#16a34a,#eab308 55%,#111 100%) !important; color:#fff; text-shadow:0 2px 4px #0008; }
+  .c1 { background:#1e3a5f !important; } .c2 { background:#3f2d56 !important; } .c3 { background:#4a3218 !important; }
+  .c4 { background:#1f4a44 !important; } .c5 { background:#4a1f35 !important; }
+  .del { position:absolute; top:4px; right:6px; font-size:18px; background:#000a; border-radius:50%; width:28px; height:28px; line-height:28px; display:none; }
+  body.editing .mine .del { display:block; }
+  footer { margin-top:22px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; color:var(--muted); font-size:14px; }
+  footer select, footer input { font-size:15px; background:var(--card); color:var(--text); border:none; border-radius:10px; padding:8px; max-width:100%; }
+  @media (min-width:700px) { .grid { grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); } .grid button { font-size:22px; min-height:100px; } }
+</style>
+</head>
+<body>
+<header>
+  <input id="typed" placeholder="Type anything…" enterkeyhint="send" autocomplete="off">
+  <button id="say">Say</button>
+  <button id="add" class="ghost" title="Save as button">＋</button>
+</header>
+
+<div class="big">
+  <button class="yes" data-say="Yes">Yes</button>
+  <button class="no" data-say="No">No</button>
+  <button class="bomb" data-say="Bomboclat!">Bomboclat</button>
+</div>
+
+<div id="sections"></div>
+
+<h2 id="mineHead" hidden>My buttons</h2>
+<div class="grid" id="mine"></div>
+
+<footer>
+  <label>Voice <select id="voice"></select></label>
+  <label>Speed <input id="rate" type="range" min="0.6" max="1.5" step="0.1" value="1"></label>
+  <button id="edit" class="ghost" style="border:none;border-radius:10px;padding:8px 12px;background:var(--card);color:var(--text);font-size:15px">Edit my buttons</button>
+</footer>
+
+<script>
+const SECTIONS = [
+  ["Quick", "c1", ["Maybe", "I don't know", "Thank you", "Please", "Wait", "Hold on a sec", "Sorry", "OK", "Hello!", "See you later", "Hang on, I'm typing"]],
+  ["Reactions", "c2", ["Ha ha ha!", "No way!", "Are you serious?", "That's mad", "Shut up!", "Bruh", "Let's go!", "W", "L", "Calm down", "Oh my days", "Wagwan"]],
+  ["Needs", "c3", ["I'm hungry", "I'm thirsty", "I need the toilet", "I'm tired", "I'm cold", "I'm hot", "I need help", "Can we go?", "I'm good, thanks"]],
+  ["Chat", "c4", ["How are you?", "What's up?", "What are we doing?", "Where are we going?", "What time is it?", "Can you repeat that?", "I agree", "I don't agree", "Give me a minute", "I'll text you"]],
+  ["Feelings", "c5", ["I'm happy", "I'm annoyed", "I'm bored", "That's funny", "I like that", "I don't like that", "Leave me alone", "Love you, bro"]],
+];
+
+const synth = window.speechSynthesis;
+let voices = [];
+const $ = s => document.querySelector(s);
+const voiceSel = $("#voice"), rate = $("#rate");
+
+function loadVoices() {
+  voices = synth.getVoices().filter(v => v.lang && v.lang.startsWith("en"));
+  if (!voices.length) voices = synth.getVoices();
+  const saved = localStorage.getItem("voice");
+  voiceSel.innerHTML = voices.map((v,i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join("");
+  const idx = voices.findIndex(v => v.name === saved);
+  if (idx >= 0) voiceSel.value = idx;
+}
+loadVoices();
+synth.onvoiceschanged = loadVoices;
+voiceSel.onchange = () => localStorage.setItem("voice", voices[voiceSel.value]?.name || "");
+rate.value = localStorage.getItem("rate") || 1;
+rate.oninput = () => localStorage.setItem("rate", rate.value);
+
+function speak(text, btn) {
+  if (!text.trim()) return;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = voices[voiceSel.value]; if (v) u.voice = v;
+  u.rate = parseFloat(rate.value);
+  if (btn) { btn.classList.add("speaking"); u.onend = u.onerror = () => btn.classList.remove("speaking"); }
+  synth.speak(u);
+}
+
+function makeBtn(text, cls) {
+  const b = document.createElement("button");
+  b.textContent = text; b.dataset.say = text; if (cls) b.className = cls;
+  return b;
+}
+
+const sectionsEl = $("#sections");
+for (const [title, cls, phrases] of SECTIONS) {
+  const h = document.createElement("h2"); h.textContent = title;
+  const g = document.createElement("div"); g.className = "grid";
+  phrases.forEach(p => g.appendChild(makeBtn(p, cls)));
+  sectionsEl.append(h, g);
+}
+
+// User's own saved buttons
+let mine = JSON.parse(localStorage.getItem("mine") || "[]");
+function renderMine() {
+  const el = $("#mine"); el.innerHTML = "";
+  mine.forEach((p, i) => {
+    const b = makeBtn(p, "mine c1");
+    const x = document.createElement("span"); x.className = "del"; x.textContent = "×"; x.dataset.del = i;
+    b.appendChild(x); el.appendChild(b);
+  });
+  $("#mineHead").hidden = !mine.length;
+}
+renderMine();
+
+document.addEventListener("click", e => {
+  const del = e.target.closest("[data-del]");
+  if (del && document.body.classList.contains("editing")) {
+    mine.splice(+del.dataset.del, 1); localStorage.setItem("mine", JSON.stringify(mine)); renderMine(); return;
+  }
+  const b = e.target.closest("button[data-say]");
+  if (b) speak(b.dataset.say, b);
+});
+
+const typed = $("#typed");
+$("#say").onclick = () => speak(typed.value);
+typed.addEventListener("keydown", e => { if (e.key === "Enter") { speak(typed.value); typed.blur(); } });
+$("#add").onclick = () => {
+  const t = typed.value.trim(); if (!t) { typed.focus(); return; }
+  mine.push(t); localStorage.setItem("mine", JSON.stringify(mine)); renderMine(); typed.value = "";
+};
+$("#edit").onclick = e => {
+  document.body.classList.toggle("editing");
+  e.target.textContent = document.body.classList.contains("editing") ? "Done" : "Edit my buttons";
+};
+</script>
+</body>
+</html>
